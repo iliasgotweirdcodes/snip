@@ -29,6 +29,12 @@ export class LinksController {
     await this.links.remove(id, user.id);
   }
 
+  @Get('links/:id/stats')
+  async stats(@Param('id') id: string, @Req() request: Request) {
+    const user = await this.auth.requireUser(request);
+    return this.links.stats(id, user.id);
+  }
+
   @Get('/r/:code')
   async redirect(@Param('code') code: string, @Res() response: Response) {
     const url = await this.links.resolveAndRecordClick(code);

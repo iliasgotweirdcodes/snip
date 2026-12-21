@@ -1,6 +1,7 @@
 export type User = { id: string; email: string };
 export type ShortLink = { id: string; code: string; url: string; createdAt: string; expiresAt: string | null };
 export type CreatedLink = { code: string; url: string; expiresAt: string | null };
+export type LinkStats = { totalClicks: number; days: { date: string; clicks: number }[] };
 export class ApiError extends Error { constructor(message: string, public status: number) { super(message); } }
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { ...init, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...init?.headers } });
@@ -20,5 +21,6 @@ export const login = (email: string, password: string) => api<User>('/api/auth/l
 export const logout = () => api<void>('/api/auth/logout', { method: 'POST' });
 export const createLink = (url: string) => api<CreatedLink>('/api/links', { method: 'POST', body: JSON.stringify({ url }) });
 export const listLinks = () => api<ShortLink[]>('/api/links');
+export const getLinkStats = (id: string) => api<LinkStats>(`/api/links/${encodeURIComponent(id)}/stats`);
 export const deleteLink = (id: string) => api<void>(`/api/links/${encodeURIComponent(id)}`, { method: 'DELETE' });
 export const shortUrl = (code: string) => `${window.location.origin}/r/${code}`;

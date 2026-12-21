@@ -1,7 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
-import { createLink, deleteLink, getMe, listLinks, login, logout, register, shortUrl, type CreatedLink, type ShortLink, type User } from './api';
+import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { QRCodeCanvas } from 'qrcode.react';
+import { createLink, deleteLink, getLinkStats, getMe, listLinks, login, logout, register, shortUrl, type CreatedLink, type ShortLink, type User } from './api';
 
 function useSession() { return useQuery({ queryKey: ['me'], queryFn: getMe, retry: false }); }
 function ErrorText({ message }: { message: string }) { return <p role="alert" className="mt-3 text-sm font-medium text-red-700">{message}</p>; }
@@ -29,6 +31,18 @@ function CopyButton({ value }: { value: string }) {
   return <span className="inline-flex flex-col items-start"><button type="button" className="button button-small" onClick={copy} aria-label={copied ? 'Copied' : `Copy ${value}`}>{copied ? 'Copied' : 'Copy link'}</button>{error && <span role="alert" className="mt-1 text-sm text-red-700">Could not copy. Select the link instead.</span>}</span>;
 }
 
+function LinkQrCode({ code }: { code: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  function download() {
+    if (!canvas.current) return;
+    const anchor = document.createElement('a');
+    anchor.href = canvas.current.toDataURL('image/png');
+    anchor.download = `snip-${code}.png`;
+    anchor.click();
+  }
+  return <div className="flex flex-col items-start gap-2"><QRCodeCanvas ref={canvas} value={shortUrl(code)} size={128} marginSize={2} title={`QR code for ${shortUrl(code)}`} /><button type="button" className="button-secondary" onClick={download} aria-label={`Download PNG QR code for ${shortUrl(code)}`}>Download PNG</button></div>;
+}
+
 function Home() {
   const session = useSession();
   const queryClient = useQueryClient();
@@ -45,7 +59,7 @@ function Home() {
     <section><p className="eyebrow">THE SIMPLE LINK SHORTENER</p><h1 className="mt-5 max-w-xl text-5xl font-bold leading-[1.08] tracking-tight text-stone-900 sm:text-6xl">Long link?<br /><span className="text-orange-700">Make it small.</span></h1><p className="mt-6 max-w-lg text-lg leading-relaxed text-stone-700">Create a clean link in seconds. Share it anywhere.</p>
       <form onSubmit={submit} noValidate className="mt-10 max-w-xl"><label htmlFor="url" className="label">Your long URL</label><div className="flex flex-col gap-3 sm:flex-row"><input id="url" type="url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://example.com/your-long-link" className="input flex-1" aria-invalid={!!validation} aria-describedby={validation ? 'url-error' : undefined} /><button className="button" disabled={create.isPending}>{create.isPending ? 'Shortening…' : 'Shorten link'}</button></div>{validation && <div id="url-error"><ErrorText message={validation} /></div>}{create.isError && <ErrorText message={create.error.message} />}</form>
       <p className="mt-4 text-sm text-stone-600">No account needed. {session.data ? 'Your links are saved to your account.' : 'Guest links expire in 24 hours.'}</p>
-      {created && <div className="mt-8 rounded-2xl border border-orange-200 bg-orange-50 p-5" role="status"><p className="font-semibold text-stone-900">Your short link is ready</p><div className="mt-3 flex flex-wrap items-center gap-3"><a href={shortUrl(created.code)} className="break-all font-medium text-orange-800 underline">{shortUrl(created.code)}</a><CopyButton value={shortUrl(created.code)} /></div>{created.expiresAt && <p className="mt-3 text-sm text-stone-700">This guest link expires in 24 hours.</p>}</div>}
+      {created && <div className="mt-8 rounded-2xl border border-orange-200 bg-orange-50 p-5" role="status"><p className="font-semibold text-stone-900">Your short link is ready</p><div className="mt-3 flex flex-wrap items-start gap-5"><div><div className="flex flex-wrap items-center gap-3"><a href={shortUrl(created.code)} className="break-all font-medium text-orange-800 underline">{shortUrl(created.code)}</a><CopyButton value={shortUrl(created.code)} /></div>{created.expiresAt && <p className="mt-3 text-sm text-stone-700">This guest link expires in 24 hours.</p>}</div><LinkQrCode code={created.code} /></div></div>}
     </section>
     <aside className="rounded-3xl border border-stone-200 bg-white p-8 shadow-sm sm:p-10"><div className="mb-8 flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-100 text-3xl text-orange-700" aria-hidden="true">↗</div><h2 className="text-2xl font-semibold tracking-tight">Keep the links that matter.</h2><p className="mt-3 leading-relaxed text-stone-700">Create an account to keep your links in one place. Come back, copy them, or remove them whenever you need.</p><Link to={session.data ? '/links' : '/register'} className="mt-6 inline-block font-semibold text-orange-800 underline">{session.data ? 'See my links' : 'Create a free account'}</Link></aside>
   </main>;
@@ -76,7 +90,17 @@ function AuthPage({ mode }: { mode: 'register' | 'login' }) {
 function LinkRow({ link }: { link: ShortLink }) {
   const queryClient = useQueryClient();
   const remove = useMutation({ mutationFn: () => deleteLink(link.id), onSuccess: () => queryClient.invalidateQueries({ queryKey: ['links'] }) });
-  return <li className="flex flex-col gap-4 border-b border-stone-200 py-5 last:border-0 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><a className="break-all font-semibold text-orange-800 underline" href={shortUrl(link.code)}>{shortUrl(link.code)}</a><p className="mt-1 break-all text-sm text-stone-700">{link.url}</p><p className="mt-1 text-xs text-stone-600">Created {new Date(link.createdAt).toLocaleDateString()} · {link.expiresAt ? 'Expires in 24 hours' : 'Never expires'}</p></div><div className="flex shrink-0 items-start gap-2"><CopyButton value={shortUrl(link.code)} /><button type="button" className="button-secondary" aria-label={`Delete ${shortUrl(link.code)}`} onClick={() => remove.mutate()} disabled={remove.isPending}>{remove.isPending ? 'Deleting…' : 'Delete'}</button></div>{remove.isError && <ErrorText message={remove.error.message} />}</li>;
+  return <li className="flex flex-col gap-4 border-b border-stone-200 py-5 last:border-0 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><a className="break-all font-semibold text-orange-800 underline" href={shortUrl(link.code)}>{shortUrl(link.code)}</a><p className="mt-1 break-all text-sm text-stone-700">{link.url}</p><p className="mt-1 text-xs text-stone-600">Created {new Date(link.createdAt).toLocaleDateString()} · {link.expiresAt ? 'Expires in 24 hours' : 'Never expires'}</p><Link to={`/links/${link.id}/stats`} className="mt-2 inline-block font-semibold text-orange-800 underline">View stats</Link></div><div className="flex shrink-0 flex-wrap items-start gap-2"><LinkQrCode code={link.code} /><CopyButton value={shortUrl(link.code)} /><button type="button" className="button-secondary" aria-label={`Delete ${shortUrl(link.code)}`} onClick={() => remove.mutate()} disabled={remove.isPending}>{remove.isPending ? 'Deleting…' : 'Delete'}</button></div>{remove.isError && <ErrorText message={remove.error.message} />}</li>;
+}
+
+function StatsPage() {
+  const { id = '' } = useParams();
+  const session = useSession();
+  const stats = useQuery({ queryKey: ['stats', id], queryFn: () => getLinkStats(id), enabled: !!session.data && !!id, retry: false });
+  if (session.isPending) return <main className="page-center" role="status">Checking your session…</main>;
+  if (session.isError) return <main className="page-center"><ErrorText message="Could not check your session. Refresh to try again." /></main>;
+  if (!session.data) return <Navigate to="/login" replace />;
+  return <main className="mx-auto w-full max-w-5xl py-12 sm:py-20"><Link to="/links" className="font-semibold text-orange-800 underline">← My links</Link><h1 className="mt-6 text-4xl font-bold tracking-tight">Link stats</h1>{stats.isPending ? <p className="mt-10" role="status">Loading stats…</p> : stats.isError ? <div className="mt-10"><ErrorText message="Could not load stats for this link." /><button className="button-secondary mt-3" onClick={() => stats.refetch()}>Try again</button></div> : <section className="mt-10 rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8"><p className="text-sm font-medium text-stone-700">Total clicks</p><p className="mt-1 text-5xl font-bold" aria-label={`${stats.data.totalClicks} total clicks`}>{stats.data.totalClicks}</p><h2 className="mt-10 text-xl font-semibold">Clicks per day, last 30 days (UTC)</h2>{stats.data.totalClicks === 0 && <p className="mt-2 text-stone-700">No clicks yet. Share your short link to see activity here.</p>}<div className="mt-6 h-72" role="img" aria-label={`Bar chart of clicks per day in UTC for the last 30 days. ${stats.data.days.map((day) => `${day.date}: ${day.clicks}`).join(', ')}`}><ResponsiveContainer width="100%" height="100%"><BarChart data={stats.data.days} accessibilityLayer><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" tickFormatter={(date: string) => date.slice(5)} interval="preserveStartEnd" /><YAxis allowDecimals={false} /><Tooltip /><Bar dataKey="clicks" name="Clicks" fill="#9a3412" /></BarChart></ResponsiveContainer></div></section>}</main>;
 }
 
 function MyLinks() {
@@ -89,5 +113,5 @@ function MyLinks() {
 }
 
 export default function App() {
-  return <div className="flex min-h-screen flex-col bg-stone-50 px-5 text-stone-900 sm:px-8"><Header /><Routes><Route path="/" element={<Home />} /><Route path="/register" element={<AuthPage mode="register" />} /><Route path="/login" element={<AuthPage mode="login" />} /><Route path="/links" element={<MyLinks />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes><footer className="mx-auto mt-auto w-full max-w-5xl border-t border-stone-200 py-5 text-sm text-stone-600">Small links, simply made.</footer></div>;
+  return <div className="flex min-h-screen flex-col bg-stone-50 px-5 text-stone-900 sm:px-8"><Header /><Routes><Route path="/" element={<Home />} /><Route path="/register" element={<AuthPage mode="register" />} /><Route path="/login" element={<AuthPage mode="login" />} /><Route path="/links" element={<MyLinks />} /><Route path="/links/:id/stats" element={<StatsPage />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes><footer className="mx-auto mt-auto w-full max-w-5xl border-t border-stone-200 py-5 text-sm text-stone-600">Small links, simply made.</footer></div>;
 }

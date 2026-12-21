@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import App from './App';
 
+vi.mock('qrcode.react', () => ({ QRCodeCanvas: ({ value }: { value: string }) => <canvas aria-label={`QR code for ${value}`} /> }));
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function reply(body: unknown, status = 200) {
@@ -78,5 +80,26 @@ describe('forms and My links', () => {
   it('redirects guests away from My links', async () => {
     setup('/links', () => reply({}, 401));
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();
+  });
+
+  it('shows the stats page with totals and an accessible 30-day chart', async () => {
+    const days = Array.from({ length: 30 }, (_, index) => ({ date: `2026-12-${String(index + 1).padStart(2, '0')}`, clicks: index === 20 ? 3 : 0 }));
+    const fetcher = setup('/links/l1/stats', (path) => {
+      if (path === '/api/auth/me') return reply({ id: 'u1', email: 'a@example.com' });
+      if (path === '/api/links/l1/stats') return reply({ totalClicks: 8, days });
+      throw new Error(`Unexpected request ${path}`);
+    });
+    expect(await screen.findByRole('heading', { name: 'Link stats' })).toBeInTheDocument();
+    expect(await screen.findByLabelText('8 total clicks')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Bar chart of clicks per day in UTC for the last 30 days/ })).toHaveAccessibleName(expect.stringContaining('2026-12-21: 3'));
+    expect(fetcher).toHaveBeenCalledWith('/api/links/l1/stats', expect.objectContaining({ credentials: 'same-origin' }));
+  });
+
+  it('shows empty and error states on the stats page', async () => {
+    setup('/links/l1/stats', (path) => path === '/api/auth/me' ? reply({ id: 'u1', email: 'a@example.com' }) : reply({ totalClicks: 0, days: [] }));
+    expect(await screen.findByText('No clicks yet. Share your short link to see activity here.')).toBeInTheDocument();
+    cleanup();
+    setup('/links/l1/stats', (path) => path === '/api/auth/me' ? reply({ id: 'u1', email: 'a@example.com' }) : reply({ message: 'Unknown link' }, 404));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load stats for this link.');
   });
 });

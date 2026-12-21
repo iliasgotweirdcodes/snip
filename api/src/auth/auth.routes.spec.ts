@@ -33,6 +33,10 @@ describe('auth and owned link HTTP routes', () => {
         [...links.values()].find((link) => link.code === where.code) ?? null),
       findMany: vi.fn(async ({ where }: { where: { userId: string } }) =>
         [...links.values()].filter((link) => link.userId === where.userId)),
+      findFirst: vi.fn(async ({ where }: { where: { id: string; userId: string } }) => {
+        const link = links.get(where.id);
+        return link?.userId === where.userId ? { id: link.id } : null;
+      }),
       deleteMany: vi.fn(async ({ where }: { where: { id: string; userId: string } }) => {
         const link = links.get(where.id);
         if (!link || link.userId !== where.userId) return { count: 0 };
@@ -42,6 +46,7 @@ describe('auth and owned link HTTP routes', () => {
       }),
     },
     click: { create: vi.fn(async ({ data }: { data: { linkId: string } }) => { clicks.push(data.linkId); return data; }) },
+    $queryRaw: vi.fn(async () => []),
   };
 
   beforeAll(async () => {
@@ -118,6 +123,10 @@ describe('auth and owned link HTTP routes', () => {
     expect(links.has(bRecord.id)).toBe(true);
     await request(app.getHttpServer()).get(`/r/${aRecord.code}`).expect(302);
     expect(clicks).toContain(aRecord.id);
+    expect((await a.get(`/api/links/${aRecord.id}/stats`).expect(200)).body.totalClicks).toBe(0);
+    await a.get(`/api/links/${bRecord.id}/stats`).expect(404);
+    await b.get(`/api/links/${aRecord.id}/stats`).expect(404);
+    await request(app.getHttpServer()).get(`/api/links/${aRecord.id}/stats`).expect(401);
     await a.delete(`/api/links/${aRecord.id}`).expect(204);
     expect(clicks).not.toContain(aRecord.id);
     await a.delete(`/api/links/${aRecord.id}`).expect(404);
