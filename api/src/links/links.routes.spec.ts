@@ -28,13 +28,17 @@ describe('link HTTP routes', () => {
     expect(response.body.code).toHaveLength(7);
     expect(new Date(response.body.expiresAt).getTime()).toBeGreaterThan(Date.now());
     await request(app.getHttpServer()).post('/api/links').send({ url: 'file:///tmp/x' }).expect(400);
-    await request(app.getHttpServer()).post('/api/links').send({ url: `https://${'a'.repeat(2040)}` }).expect(400);
+    await request(app.getHttpServer()).post('/api/links').send({ url: 'javascript:alert(1)' }).expect(400);
+    await request(app.getHttpServer()).post('/api/links').send({ url: '' }).expect(400);
+    await request(app.getHttpServer()).post('/api/links').send({}).expect(400);
+    await request(app.getHttpServer()).post('/api/links').send({ url: `https://example.com/${'a'.repeat(2048)}` }).expect(400);
   });
 
   it('redirects and records a click; maps missing and expired to 404 and 410', async () => {
-    prisma.link.findUnique.mockResolvedValue({ expiresAt: null, originalUrl: 'https://example.com' });
+    prisma.link.findUnique.mockResolvedValue({ id: 'link-1', expiresAt: null, originalUrl: 'https://example.com' });
     await request(app.getHttpServer()).get('/r/abc1234').expect(302).expect('Location', 'https://example.com');
     expect(prisma.click.create).toHaveBeenCalledTimes(1);
+    expect(prisma.click.create).toHaveBeenCalledWith({ data: { linkId: 'link-1' } });
     prisma.link.findUnique.mockResolvedValueOnce(null);
     await request(app.getHttpServer()).get('/r/missing').expect(404);
     prisma.link.findUnique.mockResolvedValueOnce({ expiresAt: new Date(Date.now() - 1000), originalUrl: 'https://example.com' });
