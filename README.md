@@ -1,8 +1,10 @@
 # snip
 
-snip is a small URL shortener. Guests can create links that expire after 24 hours. Account holders can keep links, delete them, view click statistics, and download QR codes.
+| Home page | Click stats |
+| --- | --- |
+| ![snip home page with a guest short link and QR code](docs/images/home.png) | ![snip stats page showing three clicks and a 30-day UTC bar chart](docs/images/stats.png) |
 
-> Screenshot placeholder: add screenshots of the home page and link stats page here.
+snip is a small URL shortener. Guests can create links that expire after 24 hours. Account holders can keep links, delete them, view click statistics, and download QR codes.
 
 ## Features
 
