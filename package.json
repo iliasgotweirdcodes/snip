@@ -5,7 +5,7 @@
     "dev:api": "npm --prefix api run start:dev",
     "dev:web": "npm --prefix web run dev",
     "build": "npm --prefix api run build && npm --prefix web run build",
-    "test": "npm --prefix api test",
+    "test": "npm --prefix api test && npm --prefix web test",
     "lint": "npm --prefix api run lint && npm --prefix web run lint",
     "format": "prettier --write ."
   },
