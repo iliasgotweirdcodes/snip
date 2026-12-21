@@ -1,0 +1,38 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  links        Link[]
+}
+
+model Link {
+  id          String   @id @default(cuid())
+  code        String   @unique @db.VarChar(7)
+  originalUrl String   @db.VarChar(2048)
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime?
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clicks      Click[]
+
+  @@index([userId, createdAt])
+}
+
+model Click {
+  id        String   @id @default(cuid())
+  linkId    String
+  clickedAt DateTime @default(now())
+  link      Link     @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@index([linkId, clickedAt])
+}
