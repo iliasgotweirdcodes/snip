@@ -19,5 +19,5 @@ export default defineConfig({
       return { code: result.code, map: result.map ?? null };
     },
   }],
-  test: { environment: 'node', include: ['src/**/*.spec.ts'], fileParallelism: false },
+  test: { environment: 'node', include: ['src/**/*.spec.ts'], fileParallelism: false, setupFiles: ['test-setup.ts'] },
 });

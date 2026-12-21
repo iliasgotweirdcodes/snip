@@ -48,5 +48,13 @@ describe('link HTTP routes', () => {
     await client.post('/api/links').set('X-Forwarded-For', '192.0.2.10').send({ url: 'https://example.com' }).expect(429);
     await client.post('/api/links').set('X-Forwarded-For', '192.0.2.11').send({ url: 'https://example.com' }).expect(201);
   });
+
+  it('never rate-limits redirects', async () => {
+    prisma.link.findUnique.mockResolvedValue({ id: 'id', expiresAt: null, originalUrl: 'https://example.com' });
+    for (let i = 0; i < 20; i += 1) {
+      await request(app.getHttpServer()).get('/r/abc1234').set('X-Forwarded-For', '192.0.2.99').expect(302);
+    }
+    expect(prisma.click.create).toHaveBeenCalledTimes(20);
+  });
 });
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
